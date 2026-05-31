@@ -175,14 +175,17 @@
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function inputRow(type, label, key, def) {
     const row = el("div", "row");
-    row.appendChild(el("label", null, label));
+    const lab = el("label", null, label); lab.setAttribute("for", "f_" + key);
+    row.appendChild(lab);
     let inp;
     if (type === "select") {
       inp = el("select"); def.forEach(o => { const op = el("option"); op.value = o; op.textContent = o; inp.appendChild(op); });
     } else {
       inp = el("input"); inp.type = type === "num" ? "number" : "text"; inp.step = "any"; inp.value = def;
+      if (type === "num") inp.inputMode = "decimal";
     }
-    inp.id = "f_" + key; inp.dataset.key = key;
+    inp.id = "f_" + key; inp.dataset.key = key; inp.dataset.label = label;
+    inp.addEventListener("input", () => inp.classList.remove("invalid"));
     row.appendChild(inp); return row;
   }
   function buildForm() {
@@ -199,9 +202,13 @@
         SKINFOLDS.forEach(([lbl, base, d1]) => {
           const r = el("div", "sf-row");
           r.appendChild(el("span", null, lbl));
-          [["_m1", d1], ["_m2", ""], ["_m3", ""]].forEach(([suf, dv]) => {
+          [["_m1", "1ª", d1], ["_m2", "2ª", ""], ["_m3", "3ª", ""]].forEach(([suf, ord, dv]) => {
             const inp = el("input"); inp.type = "number"; inp.step = "any"; inp.value = dv;
-            inp.id = "f_" + base + suf; inp.dataset.key = base + suf; r.appendChild(inp);
+            inp.inputMode = "decimal";
+            inp.id = "f_" + base + suf; inp.dataset.key = base + suf;
+            inp.dataset.label = lbl + " " + ord;
+            inp.addEventListener("input", () => inp.classList.remove("invalid"));
+            r.appendChild(inp);
           });
           tbl.appendChild(r);
         });
@@ -319,10 +326,55 @@
   window.addEventListener("resize", () => { if (!$("app").classList.contains("hidden")) redrawCharts(); });
 
   // ─────────────────────────────────────────────
+  //  VALIDACIÓN DE ENTRADA
+  // ─────────────────────────────────────────────
+  function clearInvalid() {
+    document.querySelectorAll("#form .invalid").forEach(e => e.classList.remove("invalid"));
+  }
+  function markInvalid(probs) {
+    let first = null;
+    probs.forEach(p => {
+      const e = $("f_" + p[0]);
+      if (e) { e.classList.add("invalid"); if (!first) first = e; }
+    });
+    if (first) { first.scrollIntoView({ block: "center" }); try { first.focus(); } catch (e) {} }
+  }
+  function validate(d) {
+    const probs = [];
+    function req(key, label, min, max, hint) {
+      const v = d[key], f = parseFloat(v);
+      if (v == null || v === "" || isNaN(f)) { probs.push([key, label, hint || "requerido / numérico"]); return; }
+      if (f < min || f > max) probs.push([key, label, hint || `fuera de rango (${min}–${max})`]);
+    }
+    req("edad", "Edad", 1, 120);
+    req("peso", "Peso", 10, 400);
+    req("talla", "Talla", 0.5, 2.6, "usa metros (ej. 1.69, no 169)");
+    if (!d.sexo) probs.push(["sexo", "Sexo", "selecciona una opción"]);
+    // cualquier campo numérico con valor inválido o negativo
+    document.querySelectorAll('#form input[type="number"]').forEach(i => {
+      const v = i.value;
+      if (v !== "" && v != null) {
+        const f = parseFloat(v);
+        if (isNaN(f)) probs.push([i.dataset.key, i.dataset.label || i.dataset.key, "no es un número"]);
+        else if (f < 0) probs.push([i.dataset.key, i.dataset.label || i.dataset.key, "no puede ser negativo"]);
+      }
+    });
+    const seen = new Set();
+    return probs.filter(p => (seen.has(p[0]) ? false : (seen.add(p[0]), true)));
+  }
+
+  // ─────────────────────────────────────────────
   //  CALCULAR
   // ─────────────────────────────────────────────
   function doCalc() {
     const datos = getDatos();
+    clearInvalid();
+    const probs = validate(datos);
+    if (probs.length) {
+      markInvalid(probs);
+      alert("Revisa estos campos:\n\n" + probs.map(p => "  •  " + p[1] + ": " + p[2]).join("\n"));
+      return;
+    }
     const res = window.calcular(datos, getConfig());
     if (res._error) { alert("Error en cálculo: " + res._error); return; }
     RES = res;
@@ -357,11 +409,17 @@
     });
     return groups;
   }
+  // separador decimal coma (locale CL) para números en los informes
+  function comma(v) {
+    if (typeof v === "number") return String(v).replace(".", ",");
+    if (typeof v === "string" && /^-?\d+\.\d+$/.test(v)) return v.replace(".", ",");
+    return v;
+  }
   function patientCard(d) {
     return [
       ["Nombre", d.nombre || "—"], ["Ocupación", d.ocupacion || "—"],
       ["Edad", (d.edad || "—") + " años"], ["Sexo", d.sexo || "—"],
-      ["Peso", (d.peso || "—") + " kg"], ["Talla", (d.talla || "—") + " m"],
+      ["Peso", comma(d.peso || "—") + " kg"], ["Talla", comma(d.talla || "—") + " m"],
       ["FC reposo", (d.fcr || "—") + " lpm"], ["PA", d.pa || "—"],
     ];
   }
@@ -386,13 +444,13 @@ td,th{border:1px solid #cfe3e1;padding:4px 10px}
 .even{background:#f1f9f8}
 </style></head><body><table>
 <tr><td class="title" colspan="3">CORPUS · Ficha de Evaluación Antropométrica</td></tr>
-<tr><td class="subtitle" colspan="3">${esc(d.nombre || "")} · ${esc(d.sexo || "")} · ${esc(d.edad || "")} años · ${esc(d.peso || "")} kg · ${esc(d.talla || "")} m · ${fecha}</td></tr>
+<tr><td class="subtitle" colspan="3">${esc(d.nombre || "")} · ${esc(d.sexo || "")} · ${esc(d.edad || "")} años · ${esc(comma(d.peso || ""))} kg · ${esc(comma(d.talla || ""))} m · ${fecha}</td></tr>
 <tr><td class="hdr">Campo</td><td class="hdr">Valor</td><td class="hdr">Unidad</td></tr>`;
     collectGroups(d).forEach(([title, rows]) => {
       h += `<tr><td class="sec" colspan="3">${esc(title)}</td></tr>`;
       rows.forEach((r, i) => {
         const cls = i % 2 ? ' class="even"' : "";
-        h += `<tr${cls}><td class="lbl">${esc(r[0])}</td><td class="val">${esc(r[1])}</td><td class="unit">${esc(r[2] || "")}</td></tr>`;
+        h += `<tr${cls}><td class="lbl">${esc(r[0])}</td><td class="val">${esc(comma(r[1]))}</td><td class="unit">${esc(r[2] || "")}</td></tr>`;
       });
     });
     h += `</table></body></html>`;
@@ -464,10 +522,10 @@ td,th{border:1px solid #cfe3e1;padding:4px 10px}
 
     // ── Resumen destacado (4 tarjetas)
     const cards = [
-      ["IMC", RES.imc != null ? RES.imc + "" : "—", RES.clasificacion_imc || ""],
-      ["% Grasa", RES.grasa_pct != null ? RES.grasa_pct + "%" : "—", RES.clasificacion_grasa || ""],
+      ["IMC", RES.imc != null ? comma(RES.imc) + "" : "—", RES.clasificacion_imc || ""],
+      ["% Grasa", RES.grasa_pct != null ? comma(RES.grasa_pct) + "%" : "—", RES.clasificacion_grasa || ""],
       ["Somatotipo", RES.somatotipo || "—", RES.somatotipo_clasif || ""],
-      ["MLG", RES.masa_magra_kg != null ? RES.masa_magra_kg + " kg" : "—", "Masa magra"],
+      ["MLG", RES.masa_magra_kg != null ? comma(RES.masa_magra_kg) + " kg" : "—", "Masa magra"],
     ];
     const cw = (mR - mL - 9) / 4;
     cards.forEach((c, i) => {
@@ -508,7 +566,7 @@ td,th{border:1px solid #cfe3e1;padding:4px 10px}
       const cc = CLASIF_COLORS[String(val)];
       if (cc) pdf.setTextColor.apply(pdf, hex2rgb(cc)); else pdf.setTextColor.apply(pdf, INK);
       pdf.setFont("helvetica", "bold");
-      pdf.text(San(val) + (unit ? "  " + San(unit) : ""), mR - 3, y, { align: "right" });
+      pdf.text(San(comma(val)) + (unit ? "  " + San(unit) : ""), mR - 3, y, { align: "right" });
       y += 5.6;
     }
     collectGroups(d).forEach(([title, rows]) => {

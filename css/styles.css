@@ -51,6 +51,8 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",Roboto,Arial,sans-serif;ba
   border-radius:6px;padding:5px 8px;font-size:13px;outline:none;min-width:60px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
 .grid2 .row label{flex:0 0 52%;font-size:12px}
+.row input.invalid,.row select.invalid,.sf-row input.invalid{
+  border-color:var(--red)!important;box-shadow:0 0 0 2px rgba(251,113,133,.25)}
 
 /* tabla de pliegues */
 .sf-table{padding:2px 6px}
