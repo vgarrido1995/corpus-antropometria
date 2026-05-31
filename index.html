@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CORPUS — Evaluación Antropométrica</title>
+  <link rel="icon" href="corpus_icon.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Pantalla de acceso -->
+  <div id="login" class="login-overlay">
+    <div class="login-box">
+      <div class="login-logo">𝑪𝑶𝑹𝑷𝑼𝑺</div>
+      <p class="login-sub">Ficha de Evaluación Antropométrica</p>
+      <input id="login-pass" type="password" placeholder="Contraseña" autocomplete="off" />
+      <button id="login-btn">Ingresar</button>
+      <p id="login-err" class="login-err"></p>
+      <p class="login-note">Acceso restringido · uso profesional</p>
+    </div>
+  </div>
+
+  <!-- Aplicación -->
+  <div id="app" class="app hidden">
+    <header class="header">
+      <div>
+        <div class="logo">𝑪𝑶𝑹𝑷𝑼𝑺</div>
+        <div class="logo-sub">Composición corporal · somatotipo · proporcionalidad · rendimiento</div>
+      </div>
+      <div class="header-right">
+        <span id="fecha"></span>
+        <button id="logout" title="Salir">⟲</button>
+      </div>
+    </header>
+
+    <div class="body">
+      <section class="panel form-panel">
+        <div id="form" class="scroll"></div>
+      </section>
+      <section class="panel results-panel">
+        <nav id="tabs" class="tabs"></nav>
+        <div id="tab-content" class="tab-content"></div>
+      </section>
+    </div>
+
+    <footer class="footer">
+      <button id="btn-calc" class="btn btn-accent">Calcular</button>
+      <button id="btn-csv" class="btn btn-green">Exportar CSV</button>
+      <button id="btn-pdf" class="btn btn-red">Exportar PDF</button>
+      <button id="btn-clear" class="btn btn-muted">Limpiar</button>
+      <span class="credit">CORPUS · ISAK · Heath-Carter · Kerr (Phantom) · Oxford/Henry · Durnin-Womersley</span>
+    </footer>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
