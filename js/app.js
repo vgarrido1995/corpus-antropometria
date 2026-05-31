@@ -338,60 +338,208 @@
   }
 
   // ─────────────────────────────────────────────
-  //  EXPORTAR CSV
+  //  RECOLECTAR SECCIONES (compartido Excel/PDF)
   // ─────────────────────────────────────────────
-  function fmt(v) { return (v == null) ? "" : (typeof v === "number" ? String(v).replace(".", ",") : String(v)); }
-  function exportCSV() {
-    if (!Object.keys(RES).length) doCalc();
-    const d = getDatos();
-    const plg = b => { let v = RES["pl_" + b]; if (v == null) v = d[b + "_m1"] || d[b]; return v; };
-    const rows = [["Sección", "Campo", "Valor", "Unidad"]];
-    const add = (s, c, v, u) => rows.push([s, c, fmt(v), u || ""]);
-    add("Datos", "Nombre", d.nombre); add("Datos", "Edad", d.edad, "años");
-    add("Datos", "Sexo", d.sexo); add("Datos", "Peso", d.peso, "kg"); add("Datos", "Talla", d.talla, "m");
+  function plgVal(d, b) { let v = RES["pl_" + b]; if (v == null) v = d[b + "_m1"] || d[b]; return v; }
+  function collectGroups(d) {
+    const groups = [];
+    const pl = [];
     SKINFOLDS.forEach(([lbl, base]) => {
-      add("Pliegues", lbl, plg(base), "mm");
+      pl.push([lbl, plgVal(d, base), "mm"]);
       if (d[base + "_m2"] && d[base + "_m2"] !== "0")
-        add("Pliegues", "  " + lbl + " 1ª/2ª/3ª", (d[base + "_m1"] || "") + " / " + (d[base + "_m2"] || "") + " / " + (d[base + "_m3"] || ""), "mm");
-      if (RES["err_" + base] != null) add("Pliegues", "  " + lbl + " error", RES["err_" + base], "%");
+        pl.push(["   " + lbl + " (1ª/2ª/3ª)", (d[base + "_m1"] || "") + " / " + (d[base + "_m2"] || "") + " / " + (d[base + "_m3"] || ""), "mm"]);
+      if (RES["err_" + base] != null) pl.push(["   " + lbl + " — error", RES["err_" + base], "%"]);
     });
-    RGROUPS.forEach(([title, fields]) => fields.forEach(([lbl, key, unit]) => add(title, lbl, RES[key], unit)));
-    const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(";")).join("\r\n");
-    download(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }), "corpus_ficha.csv");
+    groups.push(["Pliegues Cutáneos", pl]);
+    RGROUPS.forEach(([title, fields]) => {
+      if (title.indexOf("Error técnico") >= 0) return;
+      const rows = fields.filter(([l, k]) => RES[k] != null).map(([lbl, key, unit]) => [lbl, RES[key], unit]);
+      if (rows.length) groups.push([title.replace(" ⚠ validar", "").trim(), rows]);
+    });
+    return groups;
+  }
+  function patientCard(d) {
+    return [
+      ["Nombre", d.nombre || "—"], ["Ocupación", d.ocupacion || "—"],
+      ["Edad", (d.edad || "—") + " años"], ["Sexo", d.sexo || "—"],
+      ["Peso", (d.peso || "—") + " kg"], ["Talla", (d.talla || "—") + " m"],
+      ["FC reposo", (d.fcr || "—") + " lpm"], ["PA", d.pa || "—"],
+    ];
   }
 
   // ─────────────────────────────────────────────
-  //  EXPORTAR PDF (jsPDF + canvases)
+  //  EXPORTAR EXCEL (.xls con estilo via HTML)
   // ─────────────────────────────────────────────
+  function exportExcel() {
+    if (!Object.keys(RES).length) doCalc();
+    const d = getDatos();
+    const esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const fecha = new Date().toLocaleDateString("es-CL");
+    let h = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">
+<style>
+table{border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt}
+td,th{border:1px solid #cfe3e1;padding:4px 10px}
+.title{background:#2dd4bf;color:#0c1a1c;font-size:18pt;font-weight:bold;text-align:center}
+.subtitle{background:#173a3d;color:#e6f0ef;text-align:center;font-size:9pt}
+.sec{background:#2dd4bf;color:#0c1a1c;font-weight:bold;font-size:11pt}
+.hdr{background:#173a3d;color:#ffffff;font-weight:bold}
+.lbl{color:#37474f}.val{font-weight:bold;color:#0c1a1c}.unit{color:#7c9b99;font-size:9pt}
+.even{background:#f1f9f8}
+</style></head><body><table>
+<tr><td class="title" colspan="3">CORPUS · Ficha de Evaluación Antropométrica</td></tr>
+<tr><td class="subtitle" colspan="3">${esc(d.nombre || "")} · ${esc(d.sexo || "")} · ${esc(d.edad || "")} años · ${esc(d.peso || "")} kg · ${esc(d.talla || "")} m · ${fecha}</td></tr>
+<tr><td class="hdr">Campo</td><td class="hdr">Valor</td><td class="hdr">Unidad</td></tr>`;
+    collectGroups(d).forEach(([title, rows]) => {
+      h += `<tr><td class="sec" colspan="3">${esc(title)}</td></tr>`;
+      rows.forEach((r, i) => {
+        const cls = i % 2 ? ' class="even"' : "";
+        h += `<tr${cls}><td class="lbl">${esc(r[0])}</td><td class="val">${esc(r[1])}</td><td class="unit">${esc(r[2] || "")}</td></tr>`;
+      });
+    });
+    h += `</table></body></html>`;
+    download(new Blob(["﻿" + h], { type: "application/vnd.ms-excel;charset=utf-8" }), "corpus_ficha.xls");
+  }
+
+  // ─────────────────────────────────────────────
+  //  GRÁFICO FUERA DE PANTALLA → imagen
+  // ─────────────────────────────────────────────
+  function chartImg(drawFn, args, w, h) {
+    const host = document.createElement("div");
+    host.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}px;height:${h}px`;
+    const cv = document.createElement("canvas");
+    cv.style.width = w + "px"; cv.style.height = h + "px";
+    host.appendChild(cv); document.body.appendChild(host);
+    try { drawFn.apply(null, [cv].concat(args)); } catch (e) {}
+    let url = ""; try { url = cv.toDataURL("image/png"); } catch (e) {}
+    document.body.removeChild(host);
+    return url;
+  }
+
+  // ─────────────────────────────────────────────
+  //  EXPORTAR PDF (rediseñado)
+  // ─────────────────────────────────────────────
+  const TEAL = [45, 212, 191], DTEAL = [17, 42, 44], AMBER = [242, 180, 65],
+        INK = [28, 42, 42], DIM = [120, 142, 140], TINT = [224, 242, 241], TINT2 = [241, 249, 248];
+  function hex2rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function San(s) {
+    const m = { "Σ": "S", "⚠": "!", "✓": "OK", "→": "->", "←": "<-", "≥": ">=", "≤": "<=", "≈": "~", "—": "-", "–": "-", "“": '"', "”": '"' };
+    s = String(s == null ? "" : s);
+    for (const k in m) s = s.split(k).join(m[k]);
+    return s.replace(/[^\x00-\xFF]/g, "");
+  }
   function exportPDF() {
     if (!Object.keys(RES).length) doCalc();
     const d = getDatos();
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: "mm", format: "a4" });
-    let y = 14;
-    pdf.setFontSize(16); pdf.setTextColor(30, 60, 110);
-    pdf.text("Ficha de Evaluación Antropométrica — CORPUS", 105, y, { align: "center" }); y += 8;
-    pdf.setTextColor(0, 0, 0);
-    function sec(t) { if (y > 270) { pdf.addPage(); y = 14; } pdf.setFillColor(30, 90, 160); pdf.setTextColor(255, 255, 255); pdf.setFontSize(10); pdf.rect(12, y - 4, 186, 6, "F"); pdf.text(t, 14, y); pdf.setTextColor(0, 0, 0); y += 7; }
-    function fila(k, v) { if (y > 285) { pdf.addPage(); y = 14; } pdf.setFontSize(9); pdf.text(String(k), 14, y); pdf.text(String(v == null ? "" : v), 110, y); y += 5; }
-    sec("Datos Personales");
-    fila("Nombre", d.nombre); fila("Edad / Sexo", d.edad + " / " + d.sexo);
-    fila("Peso / Talla", d.peso + " kg / " + d.talla + " m");
-    RGROUPS.forEach(([title, fields]) => {
-      const any = fields.some(([l, k]) => RES[k] != null);
-      if (!any) return;
-      sec(title);
-      fields.forEach(([lbl, key, unit]) => { if (RES[key] != null) fila(lbl, RES[key] + (unit ? " " + unit : "")); });
+    const W = 210, mL = 14, mR = 196, bottom = 280;
+    const fecha = new Date().toLocaleDateString("es-CL");
+    let y = 0;
+
+    // ── Encabezado de marca
+    pdf.setFillColor.apply(pdf, DTEAL); pdf.rect(0, 0, W, 26, "F");
+    pdf.setFillColor.apply(pdf, TEAL); pdf.rect(0, 26, W, 1.5, "F");
+    pdf.setTextColor.apply(pdf, TEAL); pdf.setFont("helvetica", "bold"); pdf.setFontSize(22);
+    pdf.text("CORPUS", mL, 16);
+    pdf.setTextColor(230, 240, 239); pdf.setFont("helvetica", "normal"); pdf.setFontSize(9);
+    pdf.text("Ficha de Evaluacion Antropometrica", mL, 22);
+    pdf.setTextColor.apply(pdf, AMBER); pdf.setFontSize(9);
+    pdf.text(fecha, mR, 16, { align: "right" });
+    y = 34;
+
+    // ── Tarjeta de paciente
+    const pc = patientCard(d);
+    const cardH = 22;
+    pdf.setFillColor.apply(pdf, TINT); pdf.roundedRect(mL, y, mR - mL, cardH, 2, 2, "F");
+    pdf.setFontSize(8.5);
+    pc.forEach((row, i) => {
+      const col = i % 4, rr = Math.floor(i / 4);
+      const x = mL + 4 + col * 45.5;
+      const yy = y + 7 + rr * 9;
+      pdf.setTextColor.apply(pdf, DIM); pdf.setFont("helvetica", "normal");
+      pdf.text(San(row[0]), x, yy);
+      pdf.setTextColor.apply(pdf, INK); pdf.setFont("helvetica", "bold");
+      pdf.text(San(row[1]), x, yy + 4.2);
     });
-    // Gráficos
-    const charts = [["cv_comp", 90], ["cv_soma", 110], ["cv_imc", 80], ["cv_plieg", 80]];
-    charts.forEach(([id]) => {
-      const cv = $(id); if (!cv) return;
-      try {
-        const img = cv.toDataURL("image/png");
-        pdf.addPage(); pdf.addImage(img, "PNG", 15, 15, 180, 150);
-      } catch (e) {}
+    y += cardH + 5;
+
+    // ── Resumen destacado (4 tarjetas)
+    const cards = [
+      ["IMC", RES.imc != null ? RES.imc + "" : "—", RES.clasificacion_imc || ""],
+      ["% Grasa", RES.grasa_pct != null ? RES.grasa_pct + "%" : "—", RES.clasificacion_grasa || ""],
+      ["Somatotipo", RES.somatotipo || "—", RES.somatotipo_clasif || ""],
+      ["MLG", RES.masa_magra_kg != null ? RES.masa_magra_kg + " kg" : "—", "Masa magra"],
+    ];
+    const cw = (mR - mL - 9) / 4;
+    cards.forEach((c, i) => {
+      const x = mL + i * (cw + 3);
+      pdf.setFillColor.apply(pdf, DTEAL); pdf.roundedRect(x, y, cw, 18, 2, 2, "F");
+      pdf.setTextColor.apply(pdf, TEAL); pdf.setFont("helvetica", "normal"); pdf.setFontSize(7.5);
+      pdf.text(San(c[0]).toUpperCase(), x + 3, y + 5);
+      pdf.setTextColor(245, 250, 249); pdf.setFont("helvetica", "bold"); pdf.setFontSize(12);
+      pdf.text(San(c[1]), x + 3, y + 11.5);
+      pdf.setTextColor.apply(pdf, AMBER); pdf.setFont("helvetica", "normal"); pdf.setFontSize(6.8);
+      pdf.text(San(c[2]), x + 3, y + 16);
     });
+    y += 23;
+
+    // ── Secciones
+    function footer() {
+      const n = pdf.internal.getNumberOfPages();
+      for (let p = 1; p <= n; p++) {
+        pdf.setPage(p);
+        pdf.setDrawColor.apply(pdf, TEAL); pdf.setLineWidth(0.3); pdf.line(mL, 288, mR, 288);
+        pdf.setFontSize(7); pdf.setTextColor.apply(pdf, DIM); pdf.setFont("helvetica", "normal");
+        pdf.text("CORPUS - ISAK / Heath-Carter / Kerr / Oxford-Henry", mL, 292);
+        pdf.text("Pag. " + p + " / " + n, mR, 292, { align: "right" });
+      }
+    }
+    function ensure(hNeeded) { if (y + hNeeded > bottom) { pdf.addPage(); y = 16; } }
+    function secBar(t) {
+      ensure(14);
+      pdf.setFillColor.apply(pdf, TEAL); pdf.roundedRect(mL, y, mR - mL, 7, 1.5, 1.5, "F");
+      pdf.setTextColor.apply(pdf, DTEAL); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9.5);
+      pdf.text(San(t), mL + 3, y + 4.8); y += 9;
+    }
+    function row(lbl, val, unit, i) {
+      ensure(6);
+      if (i % 2 === 0) { pdf.setFillColor.apply(pdf, TINT2); pdf.rect(mL, y - 3.6, mR - mL, 5.6, "F"); }
+      pdf.setFontSize(8.6); pdf.setFont("helvetica", "normal"); pdf.setTextColor.apply(pdf, DIM);
+      pdf.text(San(lbl), mL + 3, y);
+      const cc = CLASIF_COLORS[String(val)];
+      if (cc) pdf.setTextColor.apply(pdf, hex2rgb(cc)); else pdf.setTextColor.apply(pdf, INK);
+      pdf.setFont("helvetica", "bold");
+      pdf.text(San(val) + (unit ? "  " + San(unit) : ""), mR - 3, y, { align: "right" });
+      y += 5.6;
+    }
+    collectGroups(d).forEach(([title, rows]) => {
+      secBar(title);
+      rows.forEach((r, i) => row(r[0], r[1], r[2], i));
+      y += 2;
+    });
+
+    // ── Página de gráficos
+    pdf.addPage(); y = 16;
+    pdf.setFillColor.apply(pdf, TEAL); pdf.roundedRect(mL, y, mR - mL, 7, 1.5, 1.5, "F");
+    pdf.setTextColor.apply(pdf, DTEAL); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9.5);
+    pdf.text("Graficos de Evaluacion", mL + 3, y + 4.8); y += 12;
+    const sexo = d.sexo || "Masculino";
+    const imgs = [
+      chartImg(window.CHARTS.drawDonut, [RES], 520, 430),
+      chartImg(window.CHARTS.drawSomato, [RES, sexo, null], 520, 470),
+      chartImg(window.CHARTS.drawIMC, [RES], 520, 400),
+      chartImg(window.CHARTS.drawPliegues, [d], 520, 400),
+    ];
+    const gw = (mR - mL - 6) / 2;
+    const positions = [[mL, y], [mL + gw + 6, y], [mL, y + 92], [mL + gw + 6, y + 92]];
+    imgs.forEach((img, i) => {
+      if (!img) return;
+      const [x, yy] = positions[i];
+      pdf.setFillColor.apply(pdf, DTEAL); pdf.roundedRect(x, yy, gw, 86, 2, 2, "F");
+      try { pdf.addImage(img, "PNG", x + 2, yy + 2, gw - 4, 82); } catch (e) {}
+    });
+
+    footer();
     pdf.save("corpus_ficha.pdf");
   }
   function download(blob, name) {
@@ -416,7 +564,7 @@
     $("fecha").textContent = new Date().toLocaleDateString("es-CL");
     buildForm(); renderTabs();
     $("btn-calc").onclick = doCalc;
-    $("btn-csv").onclick = exportCSV;
+    $("btn-csv").onclick = exportExcel;
     $("btn-pdf").onclick = exportPDF;
     $("btn-clear").onclick = clearForm;
     // recalcular la nube de la somatocarta al cambiar sexo
