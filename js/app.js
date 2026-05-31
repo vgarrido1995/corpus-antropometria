@@ -57,7 +57,6 @@
       ["num", "FC Reposo (lpm)", "fcr", 65],
       ["text", "PA (mmHg)", "pa", "110/60"],
       ["text", "Factor de actividad", "factor_actividad", "1.78 Moderada"],
-      ["select", "Biotipo", "biotipo", ["Endomorfo", "Mesomorfo", "Ectomorfo", "Mixto"]],
     ]},
     { t: "Pliegues Cutáneos (mm)", note: "1ª y 2ª medición. Si el error >5% se pedirá la 3ª (se usa el promedio de las dos más próximas). Con solo la 1ª se usa ese valor.", skinfolds: true },
     { t: "Diámetros Óseos (cm)", grid: [
